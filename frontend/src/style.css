@@ -299,55 +299,55 @@ body {
 
 
 .card-chip {
-  width: 40px;
-  height: 28px;
-  background: #e2b93b;
-  border-radius: 5px;
-  display: block;
+    width: 40px;
+    height: 28px;
+    background: #e2b93b;
+    border-radius: 5px;
+    display: block;
 }
 
 .card-owner {
-  font-size: 1.15rem;
-  font-weight: 700;
+    font-size: 1.15rem;
+    font-weight: 700;
 }
 
 .card-meta {
-  font-size: 0.9rem;
-  font-family: monospace;
-  opacity: 0.95;
+    font-size: 0.9rem;
+    font-family: monospace;
+    opacity: 0.95;
 }
 
 .card-status {
-  font-size: 0.8rem;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  opacity: 0.9;
+    font-size: 0.8rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    opacity: 0.9;
 }
 
 .card-config {
-  width: 320px;
-  max-width: 100%;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  background: var(--bg);
-  padding: 12px 14px;
-  border-radius: 8px;
-  border: 1px solid var(--border);
+    width: 320px;
+    max-width: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    background: var(--bg);
+    padding: 12px 14px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
 }
 
 
 .card-config label {
-  font-size: 0.8rem;
-  font-weight: 600;
-  color: var(--muted);
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: var(--muted);
 }
 
 .card-config select {
-  width: 100%;
-  background: var(--surface);
-  color: var(--text);
+    width: 100%;
+    background: var(--surface);
+    color: var(--text);
 }
 
 
