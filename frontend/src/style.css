@@ -11,10 +11,8 @@
     --deny-bg: #ffebe9;
     --deny-text: #cf222e;
     --door: #4a5568;
-    --user-card-active: rgba(45, 164, 78, 0.5);
-    --user-card-inactive: rgba(207, 34, 46, 0.5);
     --reader-screen-ok: #2da44e;
-    --reader-scree-deny: #cf222e;
+    --reader-screen-deny: #cf222e;
 }
 
 * {
@@ -36,7 +34,7 @@ body {
 
 .app-header {
     display: flex;
-    justify-self: space-between;
+    justify-content: space-between;
     align-items: center;
     flex-wrap: wrap;
     gap: 12px;
@@ -474,7 +472,7 @@ dialog::backdrop {
     gap: 8px;
 }
 
-.model-actions {
+.modal-actions {
     display: flex;
     justify-content: flex-end;
     gap: 8px;
