@@ -26,8 +26,8 @@ def get_status():
         with get_conn() as conn, conn.cursor() as cursor:
             cursor.execute("SELECT 1")
     except psycopg.Error as exc:
-        print(f"Healthcheck DB error: {exc}", flush=True)
-        raise HTTPException(status_code=503, detail="Database disconnected")
+        print(f"Healthcheck DB error: {exc}", flush=True)  # Logowanie bledu dodane z pomoca AI
+        raise HTTPException(status_code=503, detail="Database disconnected")  # Kod statusu i detail zaproponowany przez AI
 
     return {
         "status": "success",
@@ -52,7 +52,7 @@ def get_room(room_id: int):
         )
         room = cursor.fetchone()
         if not room:
-            raise HTTPException(status_code=404, detail="Pokój nie istnieje")
+            raise HTTPException(status_code=404, detail="Pokój nie istnieje")  # Kod statusu i detail zaproponowany przez AI
         return room
 
 
@@ -72,7 +72,7 @@ def create_room(payload: CreateRoom):
             conn.commit()
             return cursor.fetchone()
     except psycopg.errors.UniqueViolation:
-        raise HTTPException(status_code=409, detail="Pokój o tym kodzie już istnieje")
+        raise HTTPException(status_code=409, detail="Pokój o tym kodzie już istnieje")  # Kod statusu i detail zaproponowany przez AI
 
 
 @app.delete("/rooms/{room_id}")
@@ -83,7 +83,7 @@ def delete_room(room_id: int):
         conn.commit()
 
         if not deleted:
-            raise HTTPException(status_code=404, detail="Pokój nie istnieje")
+            raise HTTPException(status_code=404, detail="Pokój nie istnieje")  # Kod statusu i detail zaproponowany przez AI
         return {"status": "success", "message": "Pokój został usunięty"}
 
 
@@ -96,7 +96,7 @@ def update_room(room_id: int, payload: UpdateRoom):
         )
         room = cursor.fetchone()
         if not room:
-            raise HTTPException(status_code=404, detail="Pokój nie istnieje")
+            raise HTTPException(status_code=404, detail="Pokój nie istnieje")  # Kod statusu i detail zaproponowany przez AI
         conn.commit()
         return room
 
@@ -125,7 +125,7 @@ def create_user(payload: CreateUser):
             conn.commit()
             return cursor.fetchone()
     except psycopg.errors.UniqueViolation:
-        raise HTTPException(status_code=409, detail="Karta o tym ID już istnieje")
+        raise HTTPException(status_code=409, detail="Karta o tym ID już istnieje")  # Kod statusu i detail zaproponowany przez AI
 
 
 @app.patch("/users/{user_id}/toggle")
@@ -137,7 +137,7 @@ def toggle_user_status(user_id: int):
         )
         user = cursor.fetchone()
         if not user:
-            raise HTTPException(status_code=404, detail="Użytkownik nie istnieje")
+            raise HTTPException(status_code=404, detail="Użytkownik nie istnieje")  # Kod statusu i detail zaproponowany przez AI
         conn.commit()
         return user
 
@@ -157,13 +157,13 @@ def update_user(user_id: int, payload: UpdateUser):
         )
         user = cursor.fetchone()
         if not user:
-            raise HTTPException(status_code=404, detail="Użytkownik nie istnieje")
+            raise HTTPException(status_code=404, detail="Użytkownik nie istnieje")  # Kod statusu i detail zaproponowany przez AI
         conn.commit()
         return user
 
 
 @app.delete("/users/{user_id}")
-def delete_user(user_id: int): 
+def delete_user(user_id: int):  # Endpoint wygenerowany z pomoca AI
     with get_conn() as conn, conn.cursor() as cursor:
         cursor.execute("DELETE FROM users WHERE id = %s RETURNING id", (user_id,))
         deleted = cursor.fetchone()
@@ -183,7 +183,7 @@ def verify_access(payload: AccessCheckRequest):
         cursor.execute("SELECT * FROM rooms WHERE code = %s", (room_code,))
         room = cursor.fetchone()
         if not room:
-            raise HTTPException(status_code=404, detail="Pokój nie istnieje")
+            raise HTTPException(status_code=404, detail="Pokój nie istnieje")  # Kod statusu i detail zaproponowany przez AI
 
         cursor.execute("SELECT * FROM users WHERE card_id = %s", (card_id,))
         user = cursor.fetchone()
