@@ -135,6 +135,7 @@ async function loadUsers() {
             <td>
             <button type="button" class="action-btn" data-action="edit-user" data-id="${u.id}">Edytuj</button>
             <button type="button" class="action-btn" data-action="toggle-user" data-id="${u.id}">Przełącz</button>
+            <button type="button" class="action-btn" data-action="delete-user" data-id="${u.id}">Usuń</button>
             </td>
         </tr>`
         )
