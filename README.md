@@ -1,27 +1,35 @@
-# Kontrola-dostępu-do-pomieszczeń
+# Kontrola dostępu do pomieszczeń
 
-System webowy realizowany w architekturze kontenerowej. Obsługuje zarządzaniem dostępem do pomieszczeń.
+System webowy realizowany w architekturze kontenerowej. Obsługuje zarządzanie dostępem do pomieszczeń, użytkownikami oraz historią zdarzeń wejść.
 
 ## Skład zespołu
 
-* [Adam Wojtkowiak]
-* [Maksymilian Stieler]
+* Adam Wojtkowiak
+* Maksymilian Stieler
 
 ## Architektura
-Projektmskłada się z trzech odizolowanych kontenerów zarządzanych przez `docker-compose`:
-* **Frontend (`nginx`)** - serwuje pliki statyczne `index.html`, `app.js` oraz działa jako Reverse Proxy, przekierowując zapytania z prefiksem `/api/` bezpośrednio do kontenera backendu. Jest to jedyny wystawiony kontener na port hosta '8080:80'.
-* **Backend (`python`, `FastAPI` `SQLAlchemy`, `uvicorn`)** - wystawia REST API komunikujące się w formacie JSON oraz weryfikuje połączenie z bazą danych.
-* **Baza danych (`postgres:17-alpine`)** - relacyjna baza danych PostgreSQL, działa na oficjalnym obrazie wraz z trwałym wolumenem danych `pgdata` oraz skonfigurowanym mechanizmem `healthcheck`.
+
+Projekt składa się z trzech odizolowanych kontenerów zarządzanych przez `docker-compose`:
+
+* **Frontend (`nginx:alpine`)** - serwuje pliki statyczne (`index.html`, `style.css`, `app.js`) z poziomu własnego obrazu (bez bind mounta) oraz działa jako reverse proxy, przekierowując zapytania z prefiksem `/api/` do kontenera backendu (`http://backend:8080/`). Jest to jedyny kontener publikujący port na hoście (`8080:80`).
+* **Backend (`python:3.15-slim`, `FastAPI`, `psycopg`, `uvicorn`)** - wystawia REST API komunikujące się w formacie JSON, waliduje dane wejściowe (Pydantic) oraz realizuje logikę weryfikacji dostępu.
+* **Baza danych (`postgres:17-alpine`)** - relacyjna baza PostgreSQL na oficjalnym obrazie z trwałym wolumenem `pgdata`, skryptem inicjalizującym `db/init.sql` oraz mechanizmem `healthcheck`. Port bazy nie jest publikowany na hoście; dostęp odbywa się wyłącznie przez wewnętrzną sieć Docker Compose.
+
+### Schemat relacji w bazie danych
+
+* `rooms` - lista pomieszczeń (`id`, unikalny `code`, `name`, `min_access_level`, `is_active`).
+* `users` - lista użytkowników i kart RFID (`id`, `first_name`, `last_name`, unikalny `card_id`, `access_level`, `is_active`).
+* `access_logs` - historia prób dostępu powiązana kluczami obcymi z `rooms(id)` (`ON DELETE CASCADE`) oraz `users(id)` (`ON DELETE SET NULL`, co zachowuje historię zdarzeń po usunięciu użytkownika).
 
 ## Instrukcja uruchomienia
 
 ### 1. Wymagania wstępne
-* Zainstalowany **Docker** oraz **Docker Compose**
+* Zainstalowany **Docker** oraz **Docker Compose**.
 
 ### 2. Konfiguracja zmiennych środowiskowych
-Należy skopiować plik przykładowy `.env.example` do pliku `.env` w głównym katalogu projektu.
+Skopiuj plik `.env.example` do pliku `.env` w głównym katalogu projektu i uzupełnij wartości (unikaj znaków specjalnych URI takich jak `@`, `:`, `/` w `POSTGRES_PASSWORD`).
 
-Przykładowa zawartość pliku `.env`:
+Przykładowa zawartość `.env`:
 ```env
 POSTGRES_USER=admin
 POSTGRES_PASSWORD=tajne_haslo
@@ -29,23 +37,31 @@ POSTGRES_DB=kontrola_dostepu
 ```
 
 ### 3. Budowanie i uruchomienie kontenerów
-W głównym katalogu projektu należy wykonać polecenie:
 ```bash
 docker compose up --build -d
 ```
 
-### 4. Weryfikacja działania
+### 4. Weryfikacja działania i testy
 * **Aplikacja webowa (Frontend):** `http://localhost:8080`
 * **Endpoint statusu (przez proxy):** `http://localhost:8080/api/health`
+* **Testy automatyczne API (`pytest`):**
+```bash
+docker compose exec backend pytest -v
+```
 
-Aby zatrzymać kontenery, należy użyć polecenia:
+Zatrzymanie kontenerów:
 ```bash
 docker compose down
 ```
 
-### 5. Format wymiany danych (JSON)
+Zatrzymanie wraz z usunięciem wolumenu bazy (czysta inicjalizacja `db/init.sql`):
+```bash
+docker compose down -v
+```
 
-Komunikacja z API odbywa się w formacie **JSON** (UTF-8). Żądania `POST` i `PUT` wymagają nagłówka:
+## Format wymiany danych (JSON)
+
+Komunikacja z API odbywa się w formacie **JSON** (UTF-8). Zapytania kierowane przez kontener frontendu (port `8080`) wymagają prefiksu `/api` (np. `http://localhost:8080/api/rooms`). Żądania `POST` i `PUT` wymagają nagłówka:
 
 ```http
 Content-Type: application/json
@@ -53,20 +69,20 @@ Content-Type: application/json
 
 ### Ogólne zasady normalizacji i błędów
 
-* **Normalizacja tekstu:** białe znaki na początku i końcu są usuwane (`strip`), a identyfikatory `rooms.code` oraz `users.card_id` są konwertowane na wielkie litery (np. `" test-01 "` → `"TEST-01"`, `" test-card-1 "` → `"TEST-CARD-1"`).
+* **Normalizacja tekstu:** białe znaki na początku i końcu są usuwane przed walidacją (`str_strip_whitespace=True`), a identyfikatory `rooms.code` oraz `users.card_id` są konwertowane na wielkie litery (np. `" test-01 "` -> `"TEST-01"`).
 * **Kody błędów HTTP:**
-  * `404 Not Found` — zasób (pokój lub użytkownik) nie istnieje.
-  * `409 Conflict` — naruszenie unikalności (`rooms.code` lub `users.card_id` już istnieje).
-  * `422 Unprocessable Entity` — błąd walidacji danych wejściowych (np. zbyt krótkie pola lub `min_access_level` spoza dozwolonego zakresu).
+  * `404 Not Found` - zasób (pokój lub użytkownik) nie istnieje.
+  * `409 Conflict` - naruszenie unikalności (`rooms.code` lub `users.card_id` już istnieje).
+  * `422 Unprocessable Entity` - błąd walidacji danych wejściowych (zbyt krótkie/puste pola lub poziom spoza zakresu `1-5`).
+  * `503 Service Unavailable` - brak połączenia backendu z bazą danych (`/health`).
 
 ---
 
 ### 1. Status systemu (`/health`)
 
-#### `GET /health` — sprawdzenie dostępności API i bazy danych
+#### `GET /api/health` - sprawdzenie dostępności API i bazy danych
 
 **Odpowiedź (`200 OK`):**
-
 ```json
 {
   "status": "success",
@@ -75,24 +91,32 @@ Content-Type: application/json
 }
 ```
 
+**Odpowiedź (`503 Service Unavailable`):**
+```json
+{
+  "detail": "Database disconnected"
+}
+```
+
 ---
 
 ### 2. Pomieszczenia (`/rooms`)
 
-#### Struktura pól
-
 | Pole | Typ | Wymagane (`POST`) | Opis |
 | :--- | :--- | :---: | :--- |
-| `id` | `integer` | — (tylko odpowiedź) | Unikalny identyfikator pokoju. |
-| `code` | `string` | Tak | Unikalny kod pokoju (normalizowany: `trim` + wielkie litery). |
-| `name` | `string` | Tak | Nazwa pokoju (normalizowana: `trim`). |
-| `min_access_level` | `integer` | Tak | Minimalny poziom dostępu wymagany do wejścia. |
-| `is_active` | `boolean` | Nie | Status aktywności pokoju. |
+| `id` | `integer` | Nie (tylko odpowiedź) | Unikalny identyfikator pokoju. |
+| `code` | `string` (2-32) | Tak | Unikalny kod pokoju (`trim` + wielkie litery). |
+| `name` | `string` (2-100) | Tak | Nazwa pokoju (`trim`). |
+| `min_access_level` | `integer` (1-5) | Nie (domyślnie `1`) | Minimalny poziom dostępu wymagany do wejścia. |
+| `is_active` | `boolean` | Nie (domyślnie `true`) | Status aktywności pokoju. |
 
-#### `POST /rooms` — utworzenie pomieszczenia
+* **`GET /api/rooms`** (`200 OK`) - lista wszystkich pomieszczeń posortowana po `min_access_level`.
+* **`GET /api/rooms/{room_id}`** (`200 OK` / `404 Not Found`) - szczegóły pojedynczego pomieszczenia.
+* **`POST /api/rooms`** (`201 Created` / `409 Conflict` / `422 Unprocessable Entity`) - utworzenie pomieszczenia.
+* **`PUT /api/rooms/{room_id}`** (`200 OK` / `404 Not Found` / `422 Unprocessable Entity`) - aktualizacja pól `name`, `min_access_level`, `is_active`.
+* **`DELETE /api/rooms/{room_id}`** (`200 OK` / `404 Not Found`) - usunięcie pomieszczenia wraz z powiązanymi logami (`ON DELETE CASCADE`).
 
-**Żądanie:**
-
+Przykładowe żądanie `POST /api/rooms`:
 ```json
 {
   "code": " test-01 ",
@@ -102,9 +126,7 @@ Content-Type: application/json
 }
 ```
 
-**Odpowiedzi:**
-* **`201 Created`** — zwraca utworzony obiekt ze znormalizowanymi wartościami:
-
+Przykładowa odpowiedź (`201 Created`):
 ```json
 {
   "id": 1,
@@ -115,154 +137,109 @@ Content-Type: application/json
 }
 ```
 
-* **`409 Conflict`** — pokój o podanym `code` już istnieje.
-* **`422 Unprocessable Entity`** — niepoprawne dane wejściowe (np. `{"code": "A", "name": "X", "min_access_level": 99}`).
-
-#### `GET /rooms` — lista wszystkich pomieszczeń
-
-**Odpowiedź (`200 OK`):** tablica obiektów pomieszczeń (`[...]`).
-
-#### `GET /rooms/{room_id}` — pobranie szczegółów pomieszczenia
-
-* **`200 OK`** — zwraca obiekt pomieszczenia.
-* **`404 Not Found`** — pomieszczenie o podanym `room_id` nie istnieje.
-
-#### `PUT /rooms/{room_id}` — aktualizacja pomieszczenia
-
-**Żądanie:**
-
+Przykładowa odpowiedź `DELETE /api/rooms/{room_id}` (`200 OK`):
 ```json
 {
-  "name": "Pokój zaktualizowany",
-  "min_access_level": 4,
-  "is_active": false
+  "status": "success",
+  "message": "Pokój został usunięty"
 }
 ```
-
-**Odpowiedź (`200 OK`):** zaktualizowany obiekt pomieszczenia.
-
-#### `DELETE /rooms/{room_id}` — usunięcie pomieszczenia
-
-* **`200 OK`** — potwierdzenie usunięcia pokoju.
-* **`404 Not Found`** — pomieszczenie nie istnieje lub zostało już usunięte.
 
 ---
 
 ### 3. Użytkownicy (`/users`)
 
-#### Struktura pól
-
 | Pole | Typ | Wymagane (`POST`) | Opis |
 | :--- | :--- | :---: | :--- |
-| `id` | `integer` | — (tylko odpowiedź) | Unikalny identyfikator użytkownika. |
-| `first_name` | `string` | Tak | Imię użytkownika. |
-| `last_name` | `string` | Tak | Nazwisko użytkownika. |
-| `card_id` | `string` | Tak | Unikalny numer karty (normalizowany: `trim` + wielkie litery). |
-| `access_level` | `integer` | Tak | Poziom uprawnień użytkownika. |
-| `is_active` | `boolean` | Nie | Status aktywności użytkownika/karty. |
+| `id` | `integer` | Nie (tylko odpowiedź) | Unikalny identyfikator użytkownika. |
+| `first_name` | `string` (2-50) | Tak | Imię użytkownika (`trim`). |
+| `last_name` | `string` (2-50) | Tak | Nazwisko użytkownika (`trim`). |
+| `card_id` | `string` (4-64) | Tak | Unikalny numer karty (`trim` + wielkie litery). |
+| `access_level` | `integer` (1-5) | Nie (domyślnie `1`) | Poziom uprawnień użytkownika. |
+| `is_active` | `boolean` | Nie (domyślnie `true`) | Status aktywności karty. |
 
-#### `POST /users` — dodanie użytkownika
+* **`GET /api/users`** (`200 OK`) - lista wszystkich użytkowników posortowana po `id`.
+* **`POST /api/users`** (`201 Created` / `409 Conflict` / `422 Unprocessable Entity`) - dodanie użytkownika.
+* **`PUT /api/users/{user_id}`** (`200 OK` / `404 Not Found` / `422 Unprocessable Entity`) - aktualizacja pól `first_name`, `last_name`, `access_level`, `is_active`.
+* **`PATCH /api/users/{user_id}/toggle`** (`200 OK` / `404 Not Found`) - odwrócenie flagi `is_active`.
+* **`DELETE /api/users/{user_id}`** (`200 OK` / `404 Not Found`) - usunięcie użytkownika z zachowaniem historii w `access_logs` (`user_id` ustawiane na `NULL`).
 
-**Żądanie:**
-
+Przykładowa odpowiedź `DELETE /api/users/{user_id}` (`200 OK`):
 ```json
 {
-  "first_name": "Test",
-  "last_name": "User",
-  "card_id": " test-card-1 ",
-  "access_level": 2,
-  "is_active": true
+  "status": "success",
+  "message": "Użytkownik został usunięty"
 }
 ```
-
-**Odpowiedzi:**
-* **`201 Created`** — zwraca utworzony obiekt użytkownika (z nadanym `id` i znormalizowanym `card_id`: `"TEST-CARD-1"`).
-* **`409 Conflict`** — użytkownik o podanym `card_id` już istnieje.
-
-#### `GET /users` — lista użytkowników
-
-**Odpowiedź (`200 OK`):** tablica obiektów użytkowników (`[...]`).
-
-#### `PUT /users/{user_id}` — aktualizacja danych użytkownika
-
-**Żądanie:**
-
-```json
-{
-  "first_name": "Nowe",
-  "last_name": "Nazwisko",
-  "access_level": 4,
-  "is_active": true
-}
-```
-
-**Odpowiedź (`200 OK`):** zaktualizowany obiekt użytkownika.
-
-#### `PATCH /users/{user_id}/toggle` — przełączenie statusu `is_active`
-
-* **Żądanie:** brak ciała.
-* **`200 OK`** — zwraca obiekt użytkownika z odwróconą wartością `is_active` (`true` ↔ `false`).
-* **`404 Not Found`** — użytkownik o podanym `user_id` nie istnieje.
 
 ---
 
 ### 4. Weryfikacja dostępu i logi (`/access`)
 
-#### `POST /access` — sprawdzenie uprawnień wejścia
+#### `POST /api/access` - sprawdzenie uprawnień wejścia
 
 **Żądanie:**
-
 ```json
 {
-  "card_id": "TEST-CARD-OK",
-  "room_code": "TEST-ROOM"
+  "card_id": "CARD-005",
+  "room_code": "SERW-01"
 }
 ```
 
-**Przypadki odpowiedzi:**
-
-1. **Dostęp przyznany (`200 OK`)** — aktywny użytkownik z wymaganym poziomem uprawnień:
-
+**Odpowiedź - dostęp przyznany (`200 OK`):**
 ```json
 {
-  "granted": true
+  "status": "success",
+  "granted": true,
+  "message": "Dostęp przyznany",
+  "room": "SERW-01",
+  "user": "Piotr Lewandowski",
+  "log_id": 1
 }
 ```
 
-2. **Dostęp odrzucony: nieaktywny użytkownik (`200 OK`)** — karta istnieje, ale `is_active` wynosi `false`:
-
+**Odpowiedź - dostęp odrzucony (`200 OK`):**
 ```json
 {
-  "granted": false
-}
-```
-
-3. **Dostęp odrzucony: nieznana karta (`200 OK`)** — brak karty w bazie:
-
-```json
-{
+  "status": "denied",
   "granted": false,
-  "user": null
+  "message": "Karta nie istnieje",
+  "room": "SERW-01",
+  "user": null,
+  "log_id": 2
 }
 ```
 
-4. **Nieistniejące pomieszczenie (`404 Not Found`)** — brak pokoju o podanym `room_code` (np. `"NO-ROOM"`).
+**Nieistniejące pomieszczenie (`404 Not Found`):** zwracane, gdy `room_code` nie istnieje w tabeli `rooms`. Każda próba dla istniejącego pokoju jest zapisywana w `access_logs`.
 
-> Każda próba weryfikacji dla istniejącego pokoju (zarówno udana, jak i odrzucona) jest zapisywana w historii logów dostępu.
+#### `GET /api/access/logs` - pobranie historii zdarzeń
 
-#### `GET /access/logs` — pobranie logów dostępu
-
-**Parametry zapytania (query parameters):**
-
-| Parametr | Typ | Przykład | Opis |
-| :--- | :--- | :--- | :--- |
-| `room_code` | `string` | `TEST-ROOM` | Filtruje logi dla wybranego kodu pokoju. |
-| `limit` | `integer` | `10` | Maksymalna liczba zwracanych wpisów. |
+| Parametr | Typ | Domyślnie | Opis |
+| :--- | :--- | :---: | :--- |
+| `room_code` | `string` | brak | Opcjonalny filtr po kodzie pomieszczenia. |
+| `limit` | `integer` (1-200) | `20` | Maksymalna liczba zwracanych wpisów. |
 
 **Przykładowe wywołanie:**
-
 ```http
-GET /access/logs?room_code=TEST-ROOM&limit=10
+GET /api/access/logs?room_code=SERW-01&limit=10
 ```
 
-**Odpowiedź (`200 OK`):** tablica obiektów reprezentujących zarejestrowane próby dostępu.
+**Przykładowa odpowiedź (`200 OK`):**
+```json
+[
+  {
+    "id": 1,
+    "card_id": "CARD-005",
+    "first_name": "Piotr",
+    "last_name": "Lewandowski",
+    "room_code": "SERW-01",
+    "granted": true,
+    "reason": "Dostęp przyznany",
+    "created_at": "2026-12-09T21:15:00.123456+00:00"
+  }
+]
+```
+
+## Wykorzystanie AI (Polityka AI)
+
+Zgodnie z wymogiem przejrzystości narzędzia AI były wykorzystywane wspomagająco oraz każdy fragment, w którym było użyte jest oznaczony w komentarzach w kodzie.
