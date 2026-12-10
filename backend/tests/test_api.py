@@ -80,6 +80,12 @@ def test_rooms_validation():
     )
     assert res.status_code == 422
 
+    whitespace_res = client.post(
+        "/rooms",
+        json={"code": "   ", "name": "   ", "min_access_level": 1},
+    )
+    assert whitespace_res.status_code == 422
+
 
 def test_users_crud_and_toggle():
     create_res = client.post(
@@ -130,6 +136,10 @@ def test_users_crud_and_toggle():
 
     assert client.patch("/users/999999/toggle").status_code == 404
 
+    del_res = client.delete(f"/users/{user_id}")
+    assert del_res.status_code == 200
+    assert client.delete(f"/users/{user_id}").status_code == 404
+
 
 def test_access_verification_and_logs():
     client.post(
@@ -169,3 +179,12 @@ def test_access_verification_and_logs():
     assert logs_res.status_code == 200
     logs = logs_res.json()
     assert len(logs) == 3
+
+    del_user_res = client.delete(f"/users/{user_id}")
+    assert del_user_res.status_code == 200
+
+    logs_after_delete = client.get("/access/logs", params={"room_code": "TEST-ROOM", "limit": 10})
+    assert logs_after_delete.status_code == 200
+    logs_data = logs_after_delete.json()
+    assert len(logs_data) == 3
+    assert all(log["first_name"] is None and log["last_name"] is None for log in logs_data)
