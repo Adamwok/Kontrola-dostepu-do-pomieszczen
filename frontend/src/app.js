@@ -17,11 +17,26 @@ function escapeHtml(value) {
         .replaceAll("'", "&#39;");
 }
 
-// Funkcja api napisana i zaktualizowana (obsluga bledow 422) z pomoca AI
+// Odczyt nazwy operatora (naglowek X-Actor) dodany z pomoca AI
+function getActor() {
+    const input = document.querySelector("#actor-name");
+    return input?.value.trim() || "admin";
+}
+
+// Funkcja api napisana i zaktualizowana (obsluga bledow 422 i naglowka X-Actor) z pomoca AI
 async function api(path, options = {}) {
+    const method = (options.method || "GET").toUpperCase();
+    const headers = {
+        "Content-Type": "application/json",
+        ...(options.headers || {}),
+    };
+    if (["POST", "PUT", "PATCH", "DELETE"].includes(method)) {
+        headers["X-Actor"] = getActor();
+    }
+
     const res = await fetch(`${API}${path}`, {
-        headers: { "Content-Type": "application/json" },
         ...options,
+        headers,
     });
     if (!res.ok) {
         const err = await res.json().catch(() => ({ detail: res.statusText }));
@@ -125,6 +140,7 @@ async function loadRooms() {
             <td><span class="badge ${r.is_active ? "badge-ok" : "badge-deny"}">${r.is_active ? "AKTYWNE" : "ZABLOKOWANE"}</span></td>
             <td>
                 <button type="button" class="action-btn" data-action="edit-room" data-id="${r.id}">Edytuj</button>
+                <button type="button" class="action-btn" data-action="history-room" data-id="${r.id}">Historia</button>
                 <button type="button" class="action-btn" data-action="delete-room" data-id="${r.id}">Usuń</button>
             </td>
         </tr>`
@@ -162,6 +178,7 @@ async function loadUsers() {
             <td>
                 <button type="button" class="action-btn" data-action="edit-user" data-id="${u.id}">Edytuj</button>
                 <button type="button" class="action-btn" data-action="toggle-user" data-id="${u.id}">Przełącz</button>
+                <button type="button" class="action-btn" data-action="history-user" data-id="${u.id}">Historia</button>
                 <button type="button" class="action-btn" data-action="delete-user" data-id="${u.id}">Usuń</button>
             </td>
         </tr>`
@@ -393,10 +410,53 @@ function setupSimulator() {
     });
 }
 
-// Funkcja zaktualizowana o try/catch, usuwanie uzytkownika i odswiezanie logow z pomoca AI
+// Obsluga okna historii zmian rekordu (zmiana od klienta) dodana z pomoca AI
+async function openHistoryModal(title, path) {
+    const dialog = document.querySelector("#history-dialog");
+    const titleEl = document.querySelector("#history-title");
+    const errEl = document.querySelector("#history-error");
+    const tbody = document.querySelector("#history-table tbody");
+
+    titleEl.textContent = title;
+    errEl.textContent = "";
+    tbody.innerHTML = `<tr><td colspan="4" class="empty-row">Ładowanie...</td></tr>`;
+    dialog.showModal();
+
+    try {
+        const items = await api(path);
+        if (!Array.isArray(items) || items.length === 0) {
+            tbody.innerHTML = `<tr><td colspan="4" class="empty-row">Brak wpisów w historii zmian</td></tr>`;
+            return;
+        }
+        tbody.innerHTML = items
+            .map((item) => {
+                const actor = item.changed_by || item.actor || "admin";
+                const action = item.action || "-";
+                const details =
+                    typeof item.details === "object" && item.details !== null
+                        ? JSON.stringify(item.details)
+                        : item.details || "-";
+                const time = item.created_at ? new Date(item.created_at).toLocaleString() : "-";
+                return `
+        <tr>
+            <td>${escapeHtml(time)}</td>
+            <td>${escapeHtml(actor)}</td>
+            <td><span class="badge">${escapeHtml(action)}</span></td>
+            <td>${escapeHtml(details)}</td>
+        </tr>`;
+            })
+            .join("");
+    } catch (err) {
+        tbody.innerHTML = "";
+        errEl.textContent = err.message;
+    }
+}
+
+// Funkcja zaktualizowana o try/catch, usuwanie uzytkownika, odswiezanie logow i historie zmian z pomoca AI
 function setupAdmin() {
     const roomDialog = document.querySelector("#edit-room-dialog");
     const userDialog = document.querySelector("#edit-user-dialog");
+    const historyDialog = document.querySelector("#history-dialog");
     const roomErrEl = document.querySelector("#room-error");
     const userErrEl = document.querySelector("#user-error");
     const editRoomErrEl = document.querySelector("#edit-room-error");
@@ -465,6 +525,10 @@ function setupAdmin() {
             document.querySelector("#edit-room-level").value = room.min_access_level;
             document.querySelector("#edit-room-active").checked = room.is_active;
             roomDialog.showModal();
+        } else if (btn.dataset.action === "history-room") {
+            const room = roomsCache.find((r) => r.id === id);
+            if (!room) return;
+            await openHistoryModal(`Pokój ${room.code}`, `/rooms/${id}/history`);
         }
     });
 
@@ -500,11 +564,19 @@ function setupAdmin() {
             document.querySelector("#edit-user-level").value = user.access_level;
             document.querySelector("#edit-user-active").checked = user.is_active;
             userDialog.showModal();
+        } else if (btn.dataset.action === "history-user") {
+            const user = usersCache.find((u) => u.id === id);
+            if (!user) return;
+            await openHistoryModal(
+                `${user.first_name} ${user.last_name} (${user.card_id})`,
+                `/users/${id}/history`
+            );
         }
     });
 
     document.querySelector("#cancel-room-edit").addEventListener("click", () => roomDialog.close());
     document.querySelector("#cancel-user-edit").addEventListener("click", () => userDialog.close());
+    document.querySelector("#close-history-dialog").addEventListener("click", () => historyDialog.close());
 
     document.querySelector("#edit-room-form").addEventListener("submit", async (e) => {
         e.preventDefault();

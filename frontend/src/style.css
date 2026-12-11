@@ -117,6 +117,31 @@ body {
     margin: 0;
 }
 
+.admin-header-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-bottom: 12px;
+}
+
+.admin-header-row h2 {
+    margin: 0;
+}
+
+.actor-control {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 0.9rem;
+    color: var(--muted);
+}
+
+.actor-control input {
+    width: 170px;
+}
+
 .simulator-stage {
     display: grid;
     grid-template-columns: 1fr 1fr;
@@ -525,6 +550,14 @@ dialog {
     padding: 20px;
     width: 100%;
     max-width: 380px;
+}
+
+dialog.history-dialog {
+    max-width: 720px;
+}
+
+#history-table {
+    font-size: 0.85rem;
 }
 
 dialog::backdrop {
