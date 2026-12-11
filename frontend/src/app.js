@@ -5,6 +5,8 @@ let roomsCache = [];
 let usersCache = [];
 let adminLogsCache = [];
 let adminLogsPage = 1;
+let changeHistoryCache = [];
+let changeHistoryPage = 1;
 let doorResetTimer = null;
 
 // Funkcja escapeHtml dodana z pomoca AI (ochrona przed XSS przy innerHTML)
@@ -315,8 +317,73 @@ async function loadAdminLogs() {
     renderAdminLogs();
 }
 
-// Obsluga filtrow, sortowania i paginacji w panelu Logi dodana z pomoca AI
+// Renderowanie i paginacja ogolnej historii zmian dodane z pomoca AI
+function renderChangeHistory() {
+    const tbody = document.querySelector("#change-history-table tbody");
+    const paginationEl = document.querySelector("#change-history-pagination");
+
+    if (changeHistoryCache.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="5" class="empty-row">Brak wpisów w historii zmian</td></tr>`;
+        paginationEl.innerHTML = "";
+        return;
+    }
+
+    const totalPages = Math.ceil(changeHistoryCache.length / LOGS_PER_PAGE);
+    changeHistoryPage = Math.min(Math.max(1, changeHistoryPage), totalPages);
+    const start = (changeHistoryPage - 1) * LOGS_PER_PAGE;
+    const pageItems = changeHistoryCache.slice(start, start + LOGS_PER_PAGE);
+
+    tbody.innerHTML = pageItems
+        .map((item) => {
+            const actor = item.changed_by || item.actor || "admin";
+            const resource = item.entity_type
+                ? `${item.entity_type} #${item.entity_id ?? "-"}`
+                : item.resource || "-";
+            const action = item.action || "-";
+            const details =
+                typeof item.details === "object" && item.details !== null
+                    ? JSON.stringify(item.details)
+                    : item.details || "-";
+            const time = item.created_at ? new Date(item.created_at).toLocaleString() : "-";
+            return `
+        <tr>
+            <td>${escapeHtml(time)}</td>
+            <td>${escapeHtml(actor)}</td>
+            <td>${escapeHtml(resource)}</td>
+            <td><span class="badge">${escapeHtml(action)}</span></td>
+            <td>${escapeHtml(details)}</td>
+        </tr>`;
+        })
+        .join("");
+
+    renderPagination(paginationEl, changeHistoryPage, totalPages);
+}
+
+// Ladowanie ogolnej historii zmian (GET /api/history) dodane z pomoca AI
+async function loadChangeHistory() {
+    try {
+        const items = await api("/history");
+        changeHistoryCache = Array.isArray(items) ? items : [];
+    } catch {
+        changeHistoryCache = [];
+    }
+    renderChangeHistory();
+}
+
+// Obsluga przelacznika rodzaju logow, filtrow, sortowania i paginacji w panelu Logi dodana z pomoca AI
 function setupLogs() {
+    const typeSelect = document.querySelector("#log-type-select");
+    const accessPanel = document.querySelector("#logs-panel-access");
+    const historyPanel = document.querySelector("#logs-panel-history");
+    const titleEl = document.querySelector("#logs-card-title");
+
+    typeSelect.addEventListener("change", () => {
+        const isHistory = typeSelect.value === "history";
+        accessPanel.classList.toggle("hidden", isHistory);
+        historyPanel.classList.toggle("hidden", !isHistory);
+        titleEl.textContent = isHistory ? "Historia zmian" : "Logi dostępu";
+    });
+
     document.querySelector("#log-filter-room").addEventListener("change", () => {
         adminLogsPage = 1;
         loadAdminLogs().catch(() => {});
@@ -343,6 +410,13 @@ function setupLogs() {
         if (!btn || btn.disabled) return;
         adminLogsPage = Number(btn.dataset.page);
         renderAdminLogs();
+    });
+
+    document.querySelector("#change-history-pagination").addEventListener("click", (e) => {
+        const btn = e.target.closest(".page-btn");
+        if (!btn || btn.disabled) return;
+        changeHistoryPage = Number(btn.dataset.page);
+        renderChangeHistory();
     });
 }
 
@@ -475,7 +549,7 @@ function setupAdmin() {
                 }),
             });
             e.target.reset();
-            await loadRooms();
+            await Promise.all([loadRooms(), loadChangeHistory()]);
         } catch (err) {
             roomErrEl.textContent = err.message;
         }
@@ -495,7 +569,7 @@ function setupAdmin() {
                 }),
             });
             e.target.reset();
-            await loadUsers();
+            await Promise.all([loadUsers(), loadChangeHistory()]);
         } catch (err) {
             userErrEl.textContent = err.message;
         }
@@ -511,7 +585,7 @@ function setupAdmin() {
             try {
                 await api(`/rooms/${id}`, { method: "DELETE" });
                 await loadRooms();
-                await Promise.all([loadSimLogs(), loadAdminLogs()]);
+                await Promise.all([loadSimLogs(), loadAdminLogs(), loadChangeHistory()]);
             } catch (err) {
                 roomErrEl.textContent = err.message;
             }
@@ -541,7 +615,7 @@ function setupAdmin() {
             userErrEl.textContent = "";
             try {
                 await api(`/users/${id}/toggle`, { method: "PATCH" });
-                await loadUsers();
+                await Promise.all([loadUsers(), loadChangeHistory()]);
             } catch (err) {
                 userErrEl.textContent = err.message;
             }
@@ -549,7 +623,7 @@ function setupAdmin() {
             userErrEl.textContent = "";
             try {
                 await api(`/users/${id}`, { method: "DELETE" });
-                await Promise.all([loadUsers(), loadSimLogs(), loadAdminLogs()]);
+                await Promise.all([loadUsers(), loadSimLogs(), loadAdminLogs(), loadChangeHistory()]);
             } catch (err) {
                 userErrEl.textContent = err.message;
             }
@@ -592,7 +666,7 @@ function setupAdmin() {
                 }),
             });
             roomDialog.close();
-            await Promise.all([loadRooms(), loadSimLogs(), loadAdminLogs()]);
+            await Promise.all([loadRooms(), loadSimLogs(), loadAdminLogs(), loadChangeHistory()]);
         } catch (err) {
             editRoomErrEl.textContent = err.message;
         }
@@ -613,7 +687,7 @@ function setupAdmin() {
                 }),
             });
             userDialog.close();
-            await Promise.all([loadUsers(), loadSimLogs(), loadAdminLogs()]);
+            await Promise.all([loadUsers(), loadSimLogs(), loadAdminLogs(), loadChangeHistory()]);
         } catch (err) {
             editUserErrEl.textContent = err.message;
         }
@@ -628,7 +702,7 @@ async function init() {
     await loadHealth();
     try {
         await Promise.all([loadRooms(), loadUsers()]);
-        await Promise.all([loadSimLogs(), loadAdminLogs()]);
+        await Promise.all([loadSimLogs(), loadAdminLogs(), loadChangeHistory()]);
     } catch (err) {
         console.error("Błąd inicjalizacji danych:", err);
     }

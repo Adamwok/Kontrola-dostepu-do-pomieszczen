@@ -498,6 +498,20 @@ table {
     overflow-wrap: break-word;
 }
 
+#change-history-table {
+    table-layout: fixed;
+}
+
+#change-history-table th:nth-child(1) { width: 18%; }
+#change-history-table th:nth-child(2) { width: 14%; }
+#change-history-table th:nth-child(3) { width: 14%; }
+#change-history-table th:nth-child(4) { width: 14%; }
+#change-history-table th:nth-child(5) { width: 40%; }
+
+#change-history-table td {
+    overflow-wrap: break-word;
+}
+
 th, td {
     border-bottom: 1px solid var(--border);
     padding: 10px 8px;

@@ -144,35 +144,60 @@
             <h2 id="logs-heading">Logi</h2>
 
             <article class="card">
-                <h2>Logi dostępu</h2>
-                <div class="logs-controls">
-                    <select id="log-filter-room" aria-label="Filtruj po pomieszczeniu"></select>
-                    <input id="log-filter-card" type="text" placeholder="Filtruj po ID karty..." aria-label="Filtruj po ID karty" />
-                    <input id="log-filter-user" type="text" placeholder="Filtruj po użytkowniku..." aria-label="Filtruj po użytkowniku" />
-                    <select id="log-sort-by" aria-label="Sortuj według">
-                        <option value="date">Sortuj: Data</option>
-                        <option value="card">Sortuj: Karta</option>
-                        <option value="user">Sortuj: Użytkownik</option>
+                <header class="card-header-row">
+                    <h2 id="logs-card-title">Logi dostępu</h2>
+                    <select id="log-type-select" aria-label="Wybierz rodzaj logów">
+                        <option value="access">Logi dostępu</option>
+                        <option value="history">Historia zmian</option>
                     </select>
-                    <select id="log-sort-dir" aria-label="Kierunek sortowania">
-                        <option value="desc">Malejąco (DESC)</option>
-                        <option value="asc">Rosnąco (ASC)</option>
-                    </select>
+                </header>
+
+                <div id="logs-panel-access">
+                    <div class="logs-controls">
+                        <select id="log-filter-room" aria-label="Filtruj po pomieszczeniu"></select>
+                        <input id="log-filter-card" type="text" placeholder="Filtruj po ID karty..." aria-label="Filtruj po ID karty" />
+                        <input id="log-filter-user" type="text" placeholder="Filtruj po użytkowniku..." aria-label="Filtruj po użytkowniku" />
+                        <select id="log-sort-by" aria-label="Sortuj według">
+                            <option value="date">Sortuj: Data</option>
+                            <option value="card">Sortuj: Karta</option>
+                            <option value="user">Sortuj: Użytkownik</option>
+                        </select>
+                        <select id="log-sort-dir" aria-label="Kierunek sortowania">
+                            <option value="desc">Malejąco (DESC)</option>
+                            <option value="asc">Rosnąco (ASC)</option>
+                        </select>
+                    </div>
+                    <table id="admin-logs-table">
+                        <thead>
+                            <tr>
+                                <th>Czas</th>
+                                <th>ID karty</th>
+                                <th>Użytkownik</th>
+                                <th>Pomieszczenie</th>
+                                <th>Wynik</th>
+                                <th>Powód</th>
+                            </tr>
+                        </thead>
+                        <tbody></tbody>
+                    </table>
+                    <nav id="admin-logs-pagination" class="pagination" aria-label="Stronicowanie logów dostępu"></nav>
                 </div>
-                <table id="admin-logs-table">
-                    <thead>
-                        <tr>
-                            <th>Czas</th>
-                            <th>ID karty</th>
-                            <th>Użytkownik</th>
-                            <th>Pomieszczenie</th>
-                            <th>Wynik</th>
-                            <th>Powód</th>
-                        </tr>
-                    </thead>
-                    <tbody></tbody>
-                </table>
-                <nav id="admin-logs-pagination" class="pagination" aria-label="Stronicowanie logów dostępu"></nav>
+
+                <div id="logs-panel-history" class="hidden">
+                    <table id="change-history-table">
+                        <thead>
+                            <tr>
+                                <th>Czas</th>
+                                <th>Kto</th>
+                                <th>Zasób</th>
+                                <th>Akcja</th>
+                                <th>Szczegóły</th>
+                            </tr>
+                        </thead>
+                        <tbody></tbody>
+                    </table>
+                    <nav id="change-history-pagination" class="pagination" aria-label="Stronicowanie historii zmian"></nav>
+                </div>
             </article>
         </section>
     </main>
