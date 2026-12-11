@@ -18,6 +18,7 @@
     <nav class="app-nav">
         <button class="nav-btn active" data-view="simulator">Symulator drzwi</button>
         <button class="nav-btn" data-view="admin">Panel administracyjny</button>
+        <button class="nav-btn" data-view="logs">Logi</button>
     </nav>
 
     <main>
@@ -65,7 +66,7 @@
             </article>
 
             <article class="card">
-                <h2>Ostatnie zdarzenia dla wybranego pomieszczenia</h2>
+                <h2>Ostatnie 5 zdarzeń dla wybranego pomieszczenia</h2>
                 <table id="sim-logs-table">
                     <thead>
                         <tr>
@@ -131,12 +132,27 @@
                     <tbody></tbody>
                 </table>
             </article>
+        </section>
+
+        <section id="view-logs" class="view">
+            <h2 id="logs-heading">Logi</h2>
 
             <article class="card">
-                <header class="card-header-row">
-                    <h2>Pełna historia logów</h2>
-                    <select id="log-filter-room"></select>
-                </header>
+                <h2>Logi dostępu</h2>
+                <div class="logs-controls">
+                    <select id="log-filter-room" aria-label="Filtruj po pomieszczeniu"></select>
+                    <input id="log-filter-card" type="text" placeholder="Filtruj po ID karty..." aria-label="Filtruj po ID karty" />
+                    <input id="log-filter-user" type="text" placeholder="Filtruj po użytkowniku..." aria-label="Filtruj po użytkowniku" />
+                    <select id="log-sort-by" aria-label="Sortuj według">
+                        <option value="date">Sortuj: Data</option>
+                        <option value="card">Sortuj: Karta</option>
+                        <option value="user">Sortuj: Użytkownik</option>
+                    </select>
+                    <select id="log-sort-dir" aria-label="Kierunek sortowania">
+                        <option value="desc">Malejąco (DESC)</option>
+                        <option value="asc">Rosnąco (ASC)</option>
+                    </select>
+                </div>
                 <table id="admin-logs-table">
                     <thead>
                         <tr>
@@ -150,6 +166,7 @@
                     </thead>
                     <tbody></tbody>
                 </table>
+                <nav id="admin-logs-pagination" class="pagination" aria-label="Stronicowanie logów dostępu"></nav>
             </article>
         </section>
     </main>

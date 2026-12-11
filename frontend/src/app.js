@@ -1,7 +1,10 @@
 const API = "/api";
+const LOGS_PER_PAGE = 25;
 
 let roomsCache = [];
 let usersCache = [];
+let adminLogsCache = [];
+let adminLogsPage = 1;
 let doorResetTimer = null;
 
 // Funkcja escapeHtml dodana z pomoca AI (ochrona przed XSS przy innerHTML)
@@ -174,7 +177,7 @@ async function loadSimLogs() {
         tbody.innerHTML = "";
         return;
     }
-    const logs = await api(`/access/logs?limit=8&room_code=${encodeURIComponent(roomCode)}`);
+    const logs = await api(`/access/logs?limit=5&room_code=${encodeURIComponent(roomCode)}`);
     tbody.innerHTML = logs
         .map(
             (l) => `
@@ -190,12 +193,87 @@ async function loadSimLogs() {
     // funkcja z data zaproponowana zostala przez AI
 }
 
-// Funkcja zrobiona recznie; escapowanie HTML dodane z pomoca AI
-async function loadAdminLogs() {
-    const roomCode = document.querySelector("#log-filter-room").value;
-    const query = roomCode ? `?limit=50&room_code=${encodeURIComponent(roomCode)}` : "?limit=50";
-    const logs = await api(`/access/logs${query}`);
-    document.querySelector("#admin-logs-table tbody").innerHTML = logs
+// Funkcja renderowania stron logów dodana z pomocą AI
+function getPaginationItems(currentPage, totalPages) {
+    if (totalPages <= 7) {
+        return Array.from({ length: totalPages }, (_, i) => i + 1);
+    }
+    if (currentPage <= 4) {
+        return [1, 2, 3, 4, 5, "...", totalPages];
+    }
+    if (currentPage >= totalPages - 3) {
+        return [1, "...", totalPages - 4, totalPages - 3, totalPages - 2, totalPages - 1, totalPages];
+    }
+    return [1, "...", currentPage - 1, currentPage, currentPage + 1, "...", totalPages];
+}
+
+function renderPagination(container, currentPage, totalPages) {
+    if (totalPages <= 1) {
+        container.innerHTML = "";
+        return;
+    }
+
+    const buttons = [
+        `<button type="button" class="page-btn" data-page="${currentPage - 1}" ${currentPage === 1 ? "disabled" : ""} aria-label="Poprzednia strona">&lsaquo;</button>`,
+    ];
+
+    for (const item of getPaginationItems(currentPage, totalPages)) {
+        if (item === "...") {
+            buttons.push(`<span class="page-ellipsis">...</span>`);
+        } else {
+            buttons.push(
+                `<button type="button" class="page-btn ${item === currentPage ? "active" : ""}" data-page="${item}">${item}</button>`
+            );
+        }
+    }
+
+    buttons.push(
+        `<button type="button" class="page-btn" data-page="${currentPage + 1}" ${currentPage === totalPages ? "disabled" : ""} aria-label="Następna strona">&rsaquo;</button>`
+    );
+
+    container.innerHTML = buttons.join("");
+}
+
+// Filtrowanie (karta, uzytkownik), sortowanie (data/karta/uzytkownik, ASC/DESC) i paginacja (25/strone) dodane z pomoca AI
+function renderAdminLogs() {
+    const tbody = document.querySelector("#admin-logs-table tbody");
+    const paginationEl = document.querySelector("#admin-logs-pagination");
+    const cardFilter = document.querySelector("#log-filter-card").value.trim().toLowerCase();
+    const userFilter = document.querySelector("#log-filter-user").value.trim().toLowerCase();
+    const sortBy = document.querySelector("#log-sort-by").value;
+    const sortDir = document.querySelector("#log-sort-dir").value === "asc" ? 1 : -1;
+
+    const filtered = adminLogsCache.filter((l) => {
+        const cardMatch = !cardFilter || (l.card_id || "").toLowerCase().includes(cardFilter);
+        const fullName = l.first_name ? `${l.first_name} ${l.last_name}`.toLowerCase() : "";
+        const userMatch = !userFilter || fullName.includes(userFilter);
+        return cardMatch && userMatch;
+    });
+
+    filtered.sort((a, b) => {
+        if (sortBy === "card") {
+            return (a.card_id || "").localeCompare(b.card_id || "", "pl", { sensitivity: "base" }) * sortDir;
+        }
+        if (sortBy === "user") {
+            const userA = a.first_name ? `${a.first_name} ${a.last_name}` : "";
+            const userB = b.first_name ? `${b.first_name} ${b.last_name}` : "";
+            return userA.localeCompare(userB, "pl", { sensitivity: "base" }) * sortDir;
+        }
+        return (new Date(a.created_at).getTime() - new Date(b.created_at).getTime()) * sortDir;
+    });
+
+    if (filtered.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="6" class="empty-row">Brak pasujących logów</td></tr>`;
+        paginationEl.innerHTML = "";
+        return;
+    }
+
+    const totalPages = Math.ceil(filtered.length / LOGS_PER_PAGE);
+    adminLogsPage = Math.min(Math.max(1, adminLogsPage), totalPages);
+    const start = (adminLogsPage - 1) * LOGS_PER_PAGE;
+    const pageItems = filtered.slice(start, start + LOGS_PER_PAGE);
+
+    tbody.innerHTML = pageItems
         .map(
             (l) => `
         <tr>
@@ -208,6 +286,47 @@ async function loadAdminLogs() {
         </tr>`
         )
         .join("");
+
+    renderPagination(paginationEl, adminLogsPage, totalPages);
+}
+
+// Funkcja zrobiona recznie; escapowanie HTML i podpiecie cache pod filtry/sortowanie/paginacje dodane z pomoca AI
+async function loadAdminLogs() {
+    const roomCode = document.querySelector("#log-filter-room").value;
+    const query = roomCode ? `?limit=200&room_code=${encodeURIComponent(roomCode)}` : "?limit=200";
+    adminLogsCache = await api(`/access/logs${query}`);
+    renderAdminLogs();
+}
+
+// Obsluga filtrow, sortowania i paginacji w panelu Logi dodana z pomoca AI
+function setupLogs() {
+    document.querySelector("#log-filter-room").addEventListener("change", () => {
+        adminLogsPage = 1;
+        loadAdminLogs().catch(() => {});
+    });
+    document.querySelector("#log-filter-card").addEventListener("input", () => {
+        adminLogsPage = 1;
+        renderAdminLogs();
+    });
+    document.querySelector("#log-filter-user").addEventListener("input", () => {
+        adminLogsPage = 1;
+        renderAdminLogs();
+    });
+    document.querySelector("#log-sort-by").addEventListener("change", () => {
+        adminLogsPage = 1;
+        renderAdminLogs();
+    });
+    document.querySelector("#log-sort-dir").addEventListener("change", () => {
+        adminLogsPage = 1;
+        renderAdminLogs();
+    });
+
+    document.querySelector("#admin-logs-pagination").addEventListener("click", (e) => {
+        const btn = e.target.closest(".page-btn");
+        if (!btn || btn.disabled) return;
+        adminLogsPage = Number(btn.dataset.page);
+        renderAdminLogs();
+    });
 }
 
 
@@ -282,10 +401,6 @@ function setupAdmin() {
     const userErrEl = document.querySelector("#user-error");
     const editRoomErrEl = document.querySelector("#edit-room-error");
     const editUserErrEl = document.querySelector("#edit-user-error");
-
-    document.querySelector("#log-filter-room").addEventListener("change", () => {
-        loadAdminLogs().catch(() => {});
-    });
 
     document.querySelector("#room-form").addEventListener("submit", async (e) => {
         e.preventDefault();
@@ -437,6 +552,7 @@ async function init() {
     setupNavigation();
     setupSimulator();
     setupAdmin();
+    setupLogs();
     await loadHealth();
     try {
         await Promise.all([loadRooms(), loadUsers()]);
